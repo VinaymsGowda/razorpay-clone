@@ -1,5 +1,7 @@
 # Razorpay Clone: Application Flow and Design
 
+> **Note:** the application has since been split into microservices. See [microservices-architecture.md](microservices-architecture.md) for the current service boundaries, auth, Feign calls and the outbox/DLQ flow. The domain flows described below (state machine, vault, simulator) are unchanged.
+
 ## 1. Overview
 
 This project is a Spring Boot payment-gateway application that models the core merchant-facing parts of a payment platform:

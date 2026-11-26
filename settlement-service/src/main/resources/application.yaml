@@ -1,0 +1,101 @@
+server:
+  port: ${PORT:8085}
+
+spring:
+  application:
+    name: settlement-service
+  config:
+    # Root .env (gitignored) when started from the repo root or from the module directory.
+    import: optional:file:.env[.properties],optional:file:../.env[.properties]
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${SETTLEMENT_DB_URL:jdbc:postgresql://localhost:5433/settlement_db}
+    username: ${SETTLEMENT_DB_USERNAME:settlement_svc}
+    password: ${SETTLEMENT_DB_PASSWORD:settlement_svc}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: settlement-service
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+        max.block.ms: 5000
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+
+platform:
+  security:
+    internal-token: ${INTERNAL_TOKEN}
+
+outbox:
+  poller:
+    delay-ms: 2000
+    batch-size: 50
+    send-timeout-ms: 10000
+  cleanup:
+    retention-days: 20
+    cron: "0 0 3 * * *"
+
+messaging:
+  dlq:
+    poll-interval-ms: 30000
+    max-replays: 3
+    retry-topic: settlement-service.retry
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+kafka:
+  partitions: 3
+  replicas: 1
+  topics:
+    settlement: settlement.events
+
+spring.cloud.openfeign:
+  client:
+    config:
+      default:
+        connect-timeout: 2000
+        read-timeout: 10000
+
+settlement:
+  hold-days: 2
+  fee-percent: 2.0
+  gst-percent: 2.5
+  zone: Asia/Kolkata
+  create-cron: "0 0 1 * * *"
+  max-retries: 3
+  backoff-seconds:
+    - 300
+    - 1800
+    - 7200
+  simulator:
+    poll-interval-ms: 5000
+    success-rate: 80
+    chaos-mode: NORMAL

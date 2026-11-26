@@ -1,0 +1,75 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  application:
+    name: api-gateway
+  config:
+    import: optional:file:.env[.properties],optional:file:../.env[.properties]
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 2000ms
+  cloud:
+    gateway:
+      server:
+        webflux:
+          # Order matters: the first matching route wins.
+          routes:
+            - id: merchant-auth
+              uri: lb://merchant-service
+              predicates:
+                - Path=/v1/auth/**
+            - id: webhook-config
+              uri: lb://webhook-service
+              predicates:
+                - Path=/v1/merchants/webhooks/**,/v1/merchants/webhooks
+              filters:
+                - JwtAuth
+            - id: merchant
+              uri: lb://merchant-service
+              predicates:
+                - Path=/v1/merchants/**
+              filters:
+                - JwtAuth
+            - id: payment
+              uri: lb://payment-service
+              predicates:
+                - Path=/v1/order/**,/v1/order,/v1/payments/**
+              filters:
+                - ApiKeyAuth
+            - id: vault
+              uri: lb://vault-service
+              predicates:
+                - Path=/v1/vault/**
+              filters:
+                - ApiKeyAuth
+            - id: settlement
+              uri: lb://settlement-service
+              predicates:
+                - Path=/v1/settlements/**
+              filters:
+                - JwtAuth
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+    registry-fetch-interval-seconds: 5
+  instance:
+    prefer-ip-address: true
+
+gateway:
+  security:
+    internal-token: ${INTERNAL_TOKEN}
+    jwt-secret: ${SECRET_KEY}
+    api-key-cache-ttl-seconds: 60
+    rate-limit-requests-per-minute: ${API_KEY_RATE_LIMIT_PER_MINUTE:70}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway

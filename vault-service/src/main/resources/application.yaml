@@ -1,0 +1,80 @@
+server:
+  port: ${PORT:8083}
+
+spring:
+  application:
+    name: vault-service
+  config:
+    # Root .env (gitignored) when started from the repo root or from the module directory.
+    import: optional:file:.env[.properties],optional:file:../.env[.properties]
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${VAULT_DB_URL:jdbc:postgresql://localhost:5433/vault_db}
+    username: ${VAULT_DB_USERNAME:vault_svc}
+    password: ${VAULT_DB_PASSWORD:vault_svc}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: vault-service
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+        max.block.ms: 5000
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+
+platform:
+  security:
+    internal-token: ${INTERNAL_TOKEN}
+
+outbox:
+  poller:
+    delay-ms: 2000
+    batch-size: 50
+    send-timeout-ms: 10000
+  cleanup:
+    retention-days: 20
+    cron: "0 0 3 * * *"
+
+messaging:
+  dlq:
+    poll-interval-ms: 30000
+    max-replays: 3
+    retry-topic: vault-service.retry
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+vault:
+  DEK_ENCRYPTION_KEY: ${DEK_ENCRYPTION_KEY}
+
+kafka:
+  partitions: 3
+  replicas: 1
+  topics: {}

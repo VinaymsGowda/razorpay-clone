@@ -1,5 +1,40 @@
+# Infrastructure:              docker compose up -d
+# Infrastructure + all services: docker compose --profile services up -d --build
+# (Services read secrets from .env: SECRET_KEY, DEK_ENCRYPTION_KEY, WEBHOOK_SECRET_ENCRYPTION_KEY, INTERNAL_TOKEN.)
+
+x-service: &service
+  build:
+    context: .
+  profiles: ["services"]
+  env_file: .env
+  restart: unless-stopped
+  depends_on:
+    - discovery-service
+
+x-service-env: &service-env
+  EUREKA_URL: http://discovery-service:8761/eureka/
+  KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+  REDIS_HOST: redis
 
 services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: postgres
+    # Host port 5433 so it doesn't clash with a locally installed Postgres on 5432.
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   redis:
     image: redis:7-alpine
     container_name: redis
@@ -62,7 +97,70 @@ services:
     volumes:
       - control_center_data:/var/lib/confluent-control-center
 
+  # ---------------- application services (profile: services) ----------------
+
+  discovery-service:
+    build:
+      context: .
+      args: { MODULE: discovery-service }
+    profiles: ["services"]
+    container_name: discovery-service
+    environment:
+      EUREKA_HOSTNAME: discovery-service
+    ports:
+      - "8761:8761"
+
+  api-gateway:
+    <<: *service
+    build: { context: ., args: { MODULE: api-gateway } }
+    container_name: api-gateway
+    environment:
+      <<: *service-env
+    ports:
+      - "8080:8080"
+
+  merchant-service:
+    <<: *service
+    build: { context: ., args: { MODULE: merchant-service } }
+    container_name: merchant-service
+    environment:
+      <<: *service-env
+      MERCHANT_DB_URL: jdbc:postgresql://postgres:5432/merchant_db
+
+  payment-service:
+    <<: *service
+    build: { context: ., args: { MODULE: payment-service } }
+    container_name: payment-service
+    environment:
+      <<: *service-env
+      PAYMENT_DB_URL: jdbc:postgresql://postgres:5432/payment_db
+
+  vault-service:
+    <<: *service
+    build: { context: ., args: { MODULE: vault-service } }
+    container_name: vault-service
+    environment:
+      <<: *service-env
+      VAULT_DB_URL: jdbc:postgresql://postgres:5432/vault_db
+
+  webhook-service:
+    <<: *service
+    build: { context: ., args: { MODULE: webhook-service } }
+    container_name: webhook-service
+    environment:
+      <<: *service-env
+      WEBHOOK_DB_URL: jdbc:postgresql://postgres:5432/webhook_db
+
+  settlement-service:
+    <<: *service
+    build: { context: ., args: { MODULE: settlement-service } }
+    container_name: settlement-service
+    environment:
+      <<: *service-env
+      SETTLEMENT_DB_URL: jdbc:postgresql://postgres:5432/settlement_db
+
 volumes:
+  postgres_data:
   redis_data:
   kafka_data:
   control_center_data:
